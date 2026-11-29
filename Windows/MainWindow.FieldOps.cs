@@ -77,8 +77,51 @@ public sealed partial class MainWindow
             ImGui.EndTable();
         }
 
+        this.DrawBunnyFates(zone);
+
         MercuryTheme.SectionHeader("Notorious monsters");
         this.DrawFates();
+    }
+
+    // Bunny FATEs respawn 530-1000 s after they end; show where each one is in that window.
+    private void DrawBunnyFates(FieldZone zone)
+    {
+        var bunnies = BunnyFates.For(zone);
+        if (bunnies.Count == 0)
+            return;
+
+        MercuryTheme.SectionHeader("Bunny FATEs");
+        if (!ImGui.BeginTable("##bunnyTable", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
+            return;
+
+        ImGui.TableSetupColumn("FATE", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Area", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("South").X + 12f * ImGuiHelpers.GlobalScale);
+        ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthStretch);
+
+        foreach (var b in bunnies)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            this.DrawWatchableName(b.Name, MercuryTheme.TextPrimary);
+            ImGui.TableNextColumn();
+            MercuryTheme.Text(b.Area, MercuryTheme.TextDim);
+
+            ImGui.TableNextColumn();
+            var since = this.plugin.FateTracker.SecondsSinceLastActive(b.Name);
+            if (this.plugin.FateTracker.IsActive(b.Name))
+                MercuryTheme.Text("UP now", MercuryTheme.Green);
+            else if (since is not { } s)
+                MercuryTheme.Text("Not timed yet: starts when it next ends", MercuryTheme.TextDim);
+            else if (s < BunnyFates.MinRespawnSeconds)
+                MercuryTheme.Text($"Back in {FormatTime((uint)(BunnyFates.MinRespawnSeconds - s))} to {FormatTime((uint)(BunnyFates.MaxRespawnSeconds - s))}", MercuryTheme.Amber);
+            else if (s < BunnyFates.MaxRespawnSeconds)
+                MercuryTheme.Text($"Can spawn any moment (window closes in {FormatTime((uint)(BunnyFates.MaxRespawnSeconds - s))})", MercuryTheme.Green);
+            else
+                MercuryTheme.Text($"Overdue, ended {FormatTime((uint)s)} ago", MercuryTheme.TextDim);
+        }
+
+        ImGui.EndTable();
+        MercuryTheme.Text("Right-click a name to be alerted when it spawns.", MercuryTheme.TextDim);
     }
 
     private void DrawBozjaOverview(FieldZone zone)
