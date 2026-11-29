@@ -106,5 +106,8 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>When the counts were last captured (unix seconds), for the "synced X ago" hint.</summary>
     public long ChallengeCountsSyncedUnix;
 
+    /// <summary>The Challenge Log's Field Operations tab index (ContentsNote.SelectedTab), learned when it's read; -1 until then.</summary>
+    public int ChallengeLogFieldOpsTab = -1;
+
     public void Save() => Service.PluginInterface.SavePluginConfig(this);
 }

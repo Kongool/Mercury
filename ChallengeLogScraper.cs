@@ -33,6 +33,7 @@ public sealed class ChallengeLogScraper
 
     private readonly Dictionary<string, uint> nameToRow = new(StringComparer.OrdinalIgnoreCase);
     private readonly IReadOnlyList<ChallengeEntry> order;
+    private readonly List<IReadOnlyList<ChallengeEntry>> layouts = new();
     private readonly Configuration config;
 
     // The Occult Crescent CE / FATE challenges, identified by objective text, whose counts
@@ -65,6 +66,10 @@ public sealed class ChallengeLogScraper
     public ChallengeLogScraper(ChallengeLog data, Configuration config)
     {
         this.order = data.Entries; // already sorted by menu order, matching the addon's blocks
+        this.layouts.Add(this.order);
+        foreach (var op in new[] { FieldOp.Occult, FieldOp.Eureka })
+            if (data.For(op) is { Count: > 0 } only && only.Count < this.order.Count)
+                this.layouts.Add(only);
         this.config = config;
         foreach (var e in data.Entries)
         {
@@ -123,9 +128,10 @@ public sealed class ChallengeLogScraper
             if (this.LastSyncUtc is { } synced && this.syncLoadedUtc is { } l && synced > l.AddMilliseconds(300))
                 this.EndSync(null);
             else if (now - started > TimeSpan.FromSeconds(5))
-                this.EndSync(this.syncLoadedUtc == null ? "The game didn't send the Challenge Log counts. Try again in a moment."
-                    : this.FindWindow() == null ? "The Challenge Log didn't open."
-                    : "The Challenge Log opened on another tab. Switch it to Field Operations once (the game remembers the tab), then Sync again.");
+                this.EndSync(Service.Condition[ConditionFlag.InCombat] && !LogShown() ? "The game wouldn't open the Challenge Log in combat. Sync again after the fight."
+                    : this.syncLoadedUtc == null ? "The game didn't send the Challenge Log counts. Try again in a moment."
+                    : !LogShown() ? "The Challenge Log didn't open."
+                    : "The Challenge Log opened on another tab. Click Field Operations in it once so Mercury learns that tab, then Sync again.");
             return;
         }
 
@@ -142,12 +148,6 @@ public sealed class ChallengeLogScraper
             return;
 
         var c = Service.Condition;
-        if (c[ConditionFlag.InCombat])
-        {
-            this.SyncProblem = "Can't sync in combat.";
-            return;
-        }
-
         if (c[ConditionFlag.OccupiedInEvent] || c[ConditionFlag.OccupiedInCutSceneEvent] || c[ConditionFlag.OccupiedInQuestEvent] ||
             c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.WatchingCutscene78] || c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51])
         {
@@ -165,7 +165,13 @@ public sealed class ChallengeLogScraper
 
         this.syncOpenedWindow = !agent->IsAgentActive();
         if (this.syncOpenedWindow)
+        {
+            // Ask for the Field Operations tab, if Mercury has seen which one it is.
+            var note = ContentsNote.Instance();
+            if (note != null && this.config.ChallengeLogFieldOpsTab >= 0)
+                note->SelectedTab = (byte)this.config.ChallengeLogFieldOpsTab;
             agent->Show();
+        }
         this.syncStartedUtc = DateTime.UtcNow;
         this.syncLoadedUtc = null;
         this.SyncProblem = null;
@@ -185,6 +191,13 @@ public sealed class ChallengeLogScraper
         this.syncOpenedWindow = false;
         this.syncLoadedUtc = null;
         this.SyncProblem = problem;
+    }
+
+    private static unsafe bool LogShown()
+    {
+        var module = AgentModule.Instance();
+        var agent = module == null ? null : module->GetAgentByInternalId(AgentId.ContentsNote);
+        return agent != null && agent->IsAddonShown();
     }
 
     private static unsafe bool NoteLoaded()
@@ -245,24 +258,16 @@ public sealed class ChallengeLogScraper
 
             var count = (int)unit->AtkValuesCount;
             var values = unit->AtkValues;
-            var n = this.order.Count;
 
-            // Find where the numeric block region starts: the first offset s at which the
-            // "required" column of n consecutive blocks equals our entries' required amounts,
-            // in order. This is unique enough to be safe and only matches the Field Ops tab.
-            for (var s = 0; s + (n * BlockWidth) <= count; s++)
+            // Inside a field op the log lists only that zone's entries (until "Display All" is clicked),
+            // so try the full list first, then each field op's own.
+            foreach (var list in this.layouts)
             {
-                var match = true;
-                for (var k = 0; k < n && match; k++)
-                {
-                    if (!TryInt(values, s + (k * BlockWidth) + RequiredOffset, out var req) ||
-                        req != this.order[k].RequiredAmount)
-                        match = false;
-                }
-
-                if (!match)
+                var s = FindBlock(values, count, list);
+                if (s < 0)
                     continue;
 
+                var n = list.Count;
                 var changed = false;
                 for (var k = 0; k < n; k++)
                 {
@@ -270,7 +275,7 @@ public sealed class ChallengeLogScraper
                     TryInt(values, baseIdx + RequiredOffset, out var req);
                     TryInt(values, baseIdx + CurrentOffset, out var cur);
                     var progress = new ChallengeProgress(cur, req);
-                    var rowId = this.order[k].RowId;
+                    var rowId = list[k].RowId;
                     if (!this.cache.TryGetValue(rowId, out var prev) || prev != progress)
                     {
                         this.cache[rowId] = progress;
@@ -279,6 +284,15 @@ public sealed class ChallengeLogScraper
                 }
 
                 this.LastSyncUtc = DateTime.UtcNow;
+                this.SyncProblem = null;
+
+                // Remember which tab Field Operations is, so Sync can open the log straight onto it.
+                var note = ContentsNote.Instance();
+                if (note != null && note->SelectedTab != this.config.ChallengeLogFieldOpsTab)
+                {
+                    this.config.ChallengeLogFieldOpsTab = note->SelectedTab;
+                    this.config.Save();
+                }
                 if (changed || this.config.ChallengeCountsSyncedUnix == 0)
                     this.Persist(nextResetUnix);
                 break;
@@ -302,6 +316,24 @@ public sealed class ChallengeLogScraper
         if (nextResetUnix is { } nr)
             this.config.ChallengeCountsResetUnix = nr;
         this.config.Save();
+    }
+
+    // The offset where the "required" column of the list's consecutive 11-value blocks matches each entry's
+    // required amount, in order (unique enough to only match the Field Operations tab), or -1.
+    private static unsafe int FindBlock(AtkValue* values, int count, IReadOnlyList<ChallengeEntry> list)
+    {
+        var n = list.Count;
+        for (var s = 0; s + (n * BlockWidth) <= count; s++)
+        {
+            var match = true;
+            for (var k = 0; k < n && match; k++)
+                if (!TryInt(values, s + (k * BlockWidth) + RequiredOffset, out var req) || req != list[k].RequiredAmount)
+                    match = false;
+            if (match)
+                return s;
+        }
+
+        return -1;
     }
 
     // Reads an Int/UInt AtkValue as int (the union stores both in the same slot; our counts
@@ -408,19 +440,21 @@ public sealed class ChallengeLogScraper
 
             var count = (int)unit->AtkValuesCount;
             var values = unit->AtkValues;
-            var n = this.order.Count;
             Service.Log.Information($"[Mercury] cl-diag: FindWindow='{unit->NameString}' AtkValuesCount={count}");
 
             var foundS = -1;
-            for (var s = 0; s + (n * BlockWidth) <= count && foundS < 0; s++)
+            IReadOnlyList<ChallengeEntry> found = this.order;
+            foreach (var list in this.layouts)
             {
-                var match = true;
-                for (var k = 0; k < n && match; k++)
-                    if (!TryInt(values, s + (k * BlockWidth) + RequiredOffset, out var r) || r != this.order[k].RequiredAmount)
-                        match = false;
-                if (match)
-                    foundS = s;
+                foundS = FindBlock(values, count, list);
+                if (foundS >= 0)
+                {
+                    found = list;
+                    break;
+                }
             }
+
+            var n = found.Count;
 
             if (foundS >= 0)
             {
@@ -430,7 +464,7 @@ public sealed class ChallengeLogScraper
                     var b = foundS + (k * BlockWidth);
                     TryInt(values, b + RequiredOffset, out var r);
                     TryInt(values, b + CurrentOffset, out var cur);
-                    Service.Log.Information($"    {this.order[k].Name}: {cur}/{r}");
+                    Service.Log.Information($"    {found[k].Name}: {cur}/{r}");
                 }
                 return $"Scrape OK: matched {n} entries at offset {foundS}. See /xllog.";
             }
