@@ -122,6 +122,27 @@ public sealed partial class MainWindow
 
         ImGui.EndTable();
         MercuryTheme.Text("Right-click a name to be alerted when it spawns.", MercuryTheme.TextDim);
+
+        var coffers = this.plugin.BunnyCoffers;
+        if (coffers.Source is null)
+            return;
+
+        var spots = coffers.Candidates;
+        MercuryTheme.Text(
+            coffers.HintCount == 0
+                ? $"You have the bunny from {coffers.Source.Name}: {spots.Count} possible coffer spots. Use the fortune carrot to narrow them down."
+                : $"Bunny coffer: {spots.Count} possible spot{(spots.Count == 1 ? string.Empty : "s")} after {coffers.HintCount} carrot hint{(coffers.HintCount == 1 ? string.Empty : "s")}.",
+            MercuryTheme.Amber);
+        if (spots.Count > 0 && coffers.HintCount > 0 && Service.ObjectTable.LocalPlayer is { } me)
+        {
+            var from = new Vector2(me.Position.X, me.Position.Z);
+            var nearest = spots[0];
+            foreach (var s in spots)
+                if (Vector2.Distance(s, from) < Vector2.Distance(nearest, from))
+                    nearest = s;
+            if (ImGui.SmallButton("Flag nearest spot"))
+                coffers.FlagSpot(nearest);
+        }
     }
 
     private void DrawBozjaOverview(FieldZone zone)

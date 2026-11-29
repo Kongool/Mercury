@@ -24,6 +24,7 @@ public sealed class Plugin : IDalamudPlugin
     public ChallengeLogScraper ChallengeScraper { get; }
     public CeTracker CeTracker { get; } = new();
     public FateTracker FateTracker { get; } = new();
+    public BunnyCofferLocator BunnyCoffers { get; } = new();
     public ScanAlerter ScanAlerter { get; } = new();
     public FieldProgress Progress { get; }
 
@@ -92,6 +93,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         this.CeTracker.Update();
         this.FateTracker.Update();
+        this.BunnyCoffers.Update();
         this.ScanAlerter.Update(this.Config.ScanAlertEnabled ? this.Config.ScanAlertName : null);
         this.ChallengeScraper.Update(this.RecordService.GetChallengeResetUnix());
         this.Progress.Update();
@@ -127,6 +129,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnLogMessage(ILogMessage message)
     {
+        this.BunnyCoffers.OnLogMessage(message);
+
         if (message.LogMessageId != LogYouDefeat || !this.RecordService.InOccultCrescent())
             return;
 
