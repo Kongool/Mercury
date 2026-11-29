@@ -27,6 +27,7 @@ public sealed class Plugin : IDalamudPlugin
     public BunnyCofferLocator BunnyCoffers { get; } = new();
     public ScanAlerter ScanAlerter { get; } = new();
     public FieldProgress Progress { get; }
+    public EurekaNameplates Nameplates { get; }
 
     private readonly WindowSystem windowSystem = new("Mercury");
     private readonly MainWindow mainWindow;
@@ -44,6 +45,7 @@ public sealed class Plugin : IDalamudPlugin
         this.ChallengeLog = new ChallengeLog();
         this.ChallengeScraper = new ChallengeLogScraper(this.ChallengeLog, this.Config);
         this.Progress = new FieldProgress(this.Config);
+        this.Nameplates = new EurekaNameplates(this.Config, this.Progress);
 
         // Mercury has no window of its own: its pages only show in the edge-dock tab's panel.
         this.mainWindow = new MainWindow(this);
@@ -97,6 +99,7 @@ public sealed class Plugin : IDalamudPlugin
         this.ScanAlerter.Update(this.Config.ScanAlertEnabled ? this.Config.ScanAlertName : null);
         this.ChallengeScraper.Update(this.RecordService.GetChallengeResetUnix());
         this.Progress.Update();
+        this.Nameplates.Update();
     }
 
     // Raised the instant a FATE or CE goes up. The watch-list (AlertFates) is shared
@@ -290,6 +293,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        this.Nameplates.Dispose();
         this.FateTracker.FateActivated -= this.OnFateActivated;
         this.CeTracker.CeActivated -= this.OnCeActivated;
         this.CeTracker.CeCompleted -= this.OnCeCompleted;

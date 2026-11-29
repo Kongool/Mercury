@@ -34,6 +34,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>In Eureka, flag the next story step on the map (and post a chat link) once your level reaches it.</summary>
     public bool EurekaStoryFlags { get; set; } = true;
 
+    /// <summary>In Eureka, tag enemy nameplates +6 Elemental Levels above you as peak EXP and +7/+8 as reduced.</summary>
+    public bool EurekaNameplateTags { get; set; } = true;
+
     /// <summary>Last-seen field-op levels per character, keyed by content id.</summary>
     public Dictionary<ulong, CharacterProgress> Progress { get; set; } = new();
 

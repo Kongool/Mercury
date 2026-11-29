@@ -575,13 +575,21 @@ public sealed partial class MainWindow
             }
         }
 
-        using (var g = SettingsGroup.Begin("Eureka story"))
+        using (var g = SettingsGroup.Begin("Eureka"))
         {
             var flags = cfg.EurekaStoryFlags;
             if (g.Toggle("Flag the next story step on the map", "In Eureka, once your Elemental Level reaches the next Krile step, Mercury puts the map flag on it and posts a map link in chat.", ref flags))
             {
                 cfg.EurekaStoryFlags = flags;
                 cfg.Save();
+            }
+
+            var tags = cfg.EurekaNameplateTags;
+            if (g.Toggle("Tag enemies by EXP", "In Eureka, enemy nameplates 6 Elemental Levels above you get [Peak EXP], and 7 or 8 above get [Reduced EXP].", ref tags))
+            {
+                cfg.EurekaNameplateTags = tags;
+                cfg.Save();
+                this.plugin.Nameplates.Refresh();
             }
         }
 
