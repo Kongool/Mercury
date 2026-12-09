@@ -4,26 +4,47 @@ using System.Linq;
 
 namespace Mercury;
 
-/// <summary>A logogram: appraising one at Drake gives one of its mnemes at random.</summary>
-public sealed record Logogram(uint ItemId, string Name, string[] Mnemes);
+/// <summary>
+/// A logogram: appraising one at Drake gives one of its mnemes at random. <paramref name="Pyros"/> and
+/// <paramref name="Hydatos"/> say where it drops in each zone (empty when it doesn't drop there).
+/// </summary>
+public sealed record Logogram(uint ItemId, string Name, string[] Mnemes, string Pyros, string Hydatos);
 
 /// <summary>
 /// Logogram contents and Logos action recipes (each recipe is the mnemes to place on one array of the
-/// Logos Manipulator). From the Eurekan Academy Wiki (eurekan-academy.fandom.com), shared under CC-BY-SA.
+/// Logos Manipulator), and where each logogram drops. From the Eurekan Academy Wiki (eurekan-academy.fandom.com), shared under CC-BY-SA.
 /// </summary>
 public static class LogosData
 {
     public static readonly IReadOnlyList<Logogram> Logograms = new Logogram[]
     {
-        new(24007, "Conceptual Logogram", new[] { "Wisdom of the Aetherweaver", "Wisdom of the Martialist", "Wisdom of the Platebearer", "Incense L", "Cure L", "Backstep L", "Paralyze L" }),
-        new(24008, "Fundamental Logogram", new[] { "Esuna L", "Raise L", "Feint L", "Tranquilizer L", "Protect L" }),
-        new(24010, "Offensive Logogram", new[] { "Wisdom of the Skirmisher", "Bloodbath L" }),
-        new(24011, "Protective Logogram", new[] { "Wisdom of the Guardian", "Spirit of the Remembered" }),
-        new(24009, "Curative Logogram", new[] { "Wisdom of the Ordained", "Cure L II" }),
-        new(24012, "Tactical Logogram", new[] { "Featherfoot L", "Stealth L" }),
-        new(24014, "Inimical Logogram", new[] { "Spirit Dart L", "Dispel L" }),
-        new(24013, "Mitigative Logogram", new[] { "Shell L", "Stoneskin L" }),
-        new(24809, "Obscure Logogram", new[] { "Magic Burst L", "Eagle Eye Shot L", "Double Edge L", "Wisdom of the Breathtaker" }),
+        new(24007, "Conceptual Logogram", new[] { "Wisdom of the Aetherweaver", "Wisdom of the Martialist", "Wisdom of the Platebearer", "Incense L", "Cure L", "Backstep L", "Paralyze L" },
+            "Bronze bunny coffers. Sprites at or above your level (a sprite that can adapt only drops them once adapted).",
+            "Thunderstorm and Snowmelt sprites at or above your level, so during Thunderstorms or Showers. Sprite Island is the usual spot; solo it with Reflect L."),
+        new(24008, "Fundamental Logogram", new[] { "Esuna L", "Raise L", "Feint L", "Tranquilizer L", "Protect L" },
+            "Bronze bunny coffers. Lv 41 Thunderstorm sprites. Lv 51+ NM spawn monsters: Pyros Treant, Val Skatene, Pyros Hecteyes, Pyros Shuck, Val Bloodglider.",
+            "Snowstorm and Death sprites at or above your level, so during Snow or Gloom. Sprite Island is the usual spot; solo it with Reflect L."),
+        new(24010, "Offensive Logogram", new[] { "Wisdom of the Skirmisher", "Bloodbath L" },
+            "Gold bunny coffers.",
+            "Gold bunny coffers. Adapted Lv 60 and Lv 64 Snowstorm sprites, best killed at the end of a kill chain (a 30 chain guarantees 20). Adapted Lv 61+ monsters."),
+        new(24011, "Protective Logogram", new[] { "Wisdom of the Guardian", "Spirit of the Remembered" },
+            "Gold bunny coffers. NMs: Flauros, Askalaphos, Lesath, Lamebrix Strikebocks, Glaukopis, Skoll.",
+            "Bronze bunny coffers."),
+        new(24009, "Curative Logogram", new[] { "Wisdom of the Ordained", "Cure L II" },
+            "Silver bunny coffers. NMs: Leucosia, Graffiacane, Aetolus, Iris, Lumber Jack, Penthesilea.",
+            "Bronze bunny coffers."),
+        new(24012, "Tactical Logogram", new[] { "Featherfoot L", "Stealth L" },
+            "Heat-warped lockboxes, from mutated monsters such as the Lv 55 Val Gigantopithecus during Umbral Wind.",
+            "Moist-warped lockboxes, from mutated monsters: Lv 64 Hydatos Peiste by day, Lv 64 Val Gargoyle and Lv 65 Void Wyvern at night, Lv 65 Hydatos Zebu during Snow."),
+        new(24014, "Inimical Logogram", new[] { "Spirit Dart L", "Dispel L" },
+            "Adapted Lv 52 Snowstorm, Lv 54 Thunderstorm and Lv 55 Typhoon sprites, best killed at 10, 20 and 30 in a kill chain. NMs: The Sophist, Grand Duke Batym, Eldthurs, Dux, Ying-Yang.",
+            "Bronze and silver bunny coffers."),
+        new(24013, "Mitigative Logogram", new[] { "Shell L", "Stoneskin L" },
+            "Adapted Lv 43 Ember and Lv 46 Thunderstorm sprites.",
+            "Silver bunny coffers."),
+        new(24809, "Obscure Logogram", new[] { "Magic Burst L", "Eagle Eye Shot L", "Double Edge L", "Wisdom of the Breathtaker" },
+            "",
+            "Lv 61+ NM spawn monsters: Tigerhawk, Laboratory Lion, Hydatos Delphyne, Crystal Claw. NMs: Khalamari, Stegodon, Frostmane, Ovni, Tristitia. The Baldesion Arsenal."),
     };
 
     public static readonly IReadOnlyDictionary<string, string[][]> Recipes = new Dictionary<string, string[][]>

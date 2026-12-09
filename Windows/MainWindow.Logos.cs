@@ -70,6 +70,44 @@ public sealed partial class MainWindow
         }
 
         this.DrawLogosAutomation(wanted);
+        this.DrawLogogramSources(wanted);
+    }
+
+    // What each logogram can give and where it drops; the ones the list needs are listed first, in amber.
+    private void DrawLogogramSources(List<string> wanted)
+    {
+        var needed = wanted
+            .Select(a => LogosData.RecipesByCost(a).FirstOrDefault())
+            .Where(r => r is not null)
+            .SelectMany(r => r!)
+            .Select(m => LogosData.Source(m)?.ItemId ?? 0)
+            .ToHashSet();
+
+        MercuryTheme.SectionHeader("Where logograms come from");
+        if (!ImGui.BeginTable("##logogramSources", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
+            return;
+
+        ImGui.TableSetupColumn("Logogram", ImGuiTableColumnFlags.WidthStretch, 0.7f);
+        ImGui.TableSetupColumn("Can give", ImGuiTableColumnFlags.WidthStretch, 1f);
+        ImGui.TableSetupColumn("Pyros", ImGuiTableColumnFlags.WidthStretch, 1.6f);
+        ImGui.TableSetupColumn("Hydatos", ImGuiTableColumnFlags.WidthStretch, 1.6f);
+        ImGui.TableHeadersRow();
+
+        foreach (var logogram in LogosData.Logograms.OrderByDescending(l => needed.Contains(l.ItemId)))
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            MercuryTheme.TextWrapped(logogram.Name.Replace(" Logogram", string.Empty), needed.Contains(logogram.ItemId) ? MercuryTheme.Amber : MercuryTheme.TextPrimary);
+            ImGui.TableNextColumn();
+            MercuryTheme.TextWrapped(string.Join(", ", logogram.Mnemes), MercuryTheme.TextDim);
+            ImGui.TableNextColumn();
+            MercuryTheme.TextWrapped(logogram.Pyros.Length > 0 ? logogram.Pyros : "-", MercuryTheme.TextDim);
+            ImGui.TableNextColumn();
+            MercuryTheme.TextWrapped(logogram.Hydatos.Length > 0 ? logogram.Hydatos : "-", MercuryTheme.TextDim);
+        }
+
+        ImGui.EndTable();
+        MercuryTheme.TextWrapped("Logograms your list needs are in amber. Sprites of each weather are on the Monster Map. Drop data from the Eurekan Academy Wiki.", MercuryTheme.TextDim);
     }
 
     // How many of each logogram the list needs on average, against how many you carry.
