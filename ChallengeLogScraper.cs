@@ -35,6 +35,13 @@ public sealed class ChallengeLogScraper
     private readonly IReadOnlyList<ChallengeEntry> order;
     private readonly List<IReadOnlyList<ChallengeEntry>> layouts = new();
     private readonly Configuration config;
+    private readonly uint fieldOpsCategory;
+
+    // AgentContentsNote's "open on category" (the game uses it to open the log on Deep Dungeons):
+    // opens the log on that tab, or switches an open log to it. Resolved on first Sync; 0 if not found.
+    private const string OpenWithCategorySig =
+        "40 55 53 57 41 54 41 56 41 57 48 8D AC 24 ?? ?? ?? ?? B8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 2B E0 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 48 8B 01 44 8B F2 48 8B D9 FF 50 30";
+    private nint? openWithCategory;
 
     // The Occult Crescent CE / FATE challenges, identified by objective text, whose counts
     // Mercury can auto-increment live from its own trackers between window syncs.
@@ -71,6 +78,7 @@ public sealed class ChallengeLogScraper
             if (data.For(op) is { Count: > 0 } only && only.Count < this.order.Count)
                 this.layouts.Add(only);
         this.config = config;
+        this.fieldOpsCategory = data.CategoryId;
         foreach (var e in data.Entries)
         {
             this.nameToRow[e.Name] = e.RowId;
@@ -163,8 +171,15 @@ public sealed class ChallengeLogScraper
             return;
         }
 
+        this.openWithCategory ??= Service.SigScanner.TryScanText(OpenWithCategorySig, out var addr) ? addr : 0;
+
         this.syncOpenedWindow = !agent->IsAgentActive();
-        if (this.syncOpenedWindow)
+        if (this.openWithCategory != 0 && this.fieldOpsCategory != 0)
+        {
+            // Opens the log straight on Field Operations, or moves an already-open log to that tab.
+            ((delegate* unmanaged<AgentInterface*, uint, void>)this.openWithCategory.Value)(agent, this.fieldOpsCategory);
+        }
+        else if (this.syncOpenedWindow)
         {
             // Ask for the Field Operations tab, if Mercury has seen which one it is.
             var note = ContentsNote.Instance();

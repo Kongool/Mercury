@@ -68,6 +68,9 @@ public sealed class ChallengeLog
     /// <summary>The category's display name ("Field Operations"), from ContentsNoteCategory.</summary>
     public string CategoryName { get; } = "Field Operations";
 
+    /// <summary>The category's ContentsNoteCategory row id (the Challenge Log tab), or 0 if not found.</summary>
+    public uint CategoryId { get; }
+
     /// <summary>The Field Operations entries, in the game's menu order.</summary>
     public IReadOnlyList<ChallengeEntry> Entries => this.entries;
 
@@ -92,6 +95,7 @@ public sealed class ChallengeLog
 
         if (fieldOpsId == 0)
             return;
+        this.CategoryId = fieldOpsId;
 
         foreach (var n in Service.DataManager.GetExcelSheet<ContentsNote>())
         {
