@@ -524,22 +524,9 @@ public sealed partial class MainWindow : Window, IDisposable
         ImGui.Spacing();
     }
 
-    private unsafe void DrawFates()
+    // The alert switches shared by the FATE list and the Eureka notorious monster tracker.
+    private void DrawFateAlertToggles()
     {
-        var inFieldOp = FieldZones.Current != FieldZone.None;
-        var manager = FateManager.Instance();
-        if (!inFieldOp || manager == null)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.6f, 0.6f, 0.6f, 1f));
-            ImGui.TextWrapped("Enter a field op to track FATEs.");
-            ImGui.PopStyleColor();
-            return;
-        }
-
-        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.6f, 0.6f, 0.6f, 1f));
-        ImGui.TextWrapped("Live FATEs in this zone, then ones seen earlier this session (and, in the Occult Crescent, the known roster). Watched FATEs (bell) pop a toast + chat alert with sound when they go up. Right-click any FATE to add or remove it from the watch-list.");
-        ImGui.PopStyleColor();
-
         var alerts = this.plugin.Config.FateAlertsEnabled;
         if (ImGui.Checkbox("Alerts", ref alerts))
         {
@@ -561,6 +548,25 @@ public sealed partial class MainWindow : Window, IDisposable
             this.plugin.Config.Save();
         }
         ImGui.Spacing();
+    }
+
+    private unsafe void DrawFates()
+    {
+        var inFieldOp = FieldZones.Current != FieldZone.None;
+        var manager = FateManager.Instance();
+        if (!inFieldOp || manager == null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.6f, 0.6f, 0.6f, 1f));
+            ImGui.TextWrapped("Enter a field op to track FATEs.");
+            ImGui.PopStyleColor();
+            return;
+        }
+
+        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.6f, 0.6f, 0.6f, 1f));
+        ImGui.TextWrapped("Live FATEs in this zone, then ones seen earlier this session (and, in the Occult Crescent, the known roster). Watched FATEs (bell) pop a toast + chat alert with sound when they go up. Right-click any FATE to add or remove it from the watch-list.");
+        ImGui.PopStyleColor();
+
+        this.DrawFateAlertToggles();
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 

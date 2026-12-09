@@ -20,6 +20,12 @@ public sealed class FateTracker
     private readonly HashSet<string> currentlyActive = new();
     private readonly Dictionary<string, (float X, float Z)> locations = new();
 
+    // the live name of each FATE id seen this session, so data keyed by id can find its timers
+    private readonly Dictionary<ushort, string> namesById = new();
+
+    // when this session's tracking began (zone entry or plugin load); 0 outside a field op
+    private long enteredUnix;
+
     // Peak progress a FATE must reach to count as completed (see CeTracker for the rationale).
     private const byte CompletionProgress = 95;
 
@@ -56,6 +62,12 @@ public sealed class FateTracker
         return false;
     }
 
+    /// <summary>How long the tracker has been watching this instance, in seconds.</summary>
+    public long SecondsTracking => this.enteredUnix == 0 ? 0 : Now - this.enteredUnix;
+
+    /// <summary>The name a FATE id was seen under this session, or null if it hasn't been up.</summary>
+    public string? NameOf(ushort fateId) => this.namesById.TryGetValue(fateId, out var n) ? n : null;
+
     /// <summary>Names the tracker has seen this session (whether or not currently up).</summary>
     public IReadOnlyCollection<string> TrackedNames => this.lastActiveUnix.Keys;
 
@@ -77,8 +89,13 @@ public sealed class FateTracker
             this.locations.Clear();
             this.maxProgress.Clear();
             this.participated.Clear();
+            this.namesById.Clear();
+            this.enteredUnix = 0;
             return;
         }
+
+        if (this.enteredUnix == 0)
+            this.enteredUnix = Now;
 
         var manager = FateManager.Instance();
         if (manager == null)
@@ -102,6 +119,7 @@ public sealed class FateTracker
             if (fate->State is FateState.Preparing or FateState.Running)
             {
                 this.activeThisFrame.Add(name);
+                this.namesById[fate->FateId] = name;
 
                 // Learn the spawn position (once) before announcing, so the alert can name
                 // the nearest crystal. Location is 0,0 until the game places the FATE.

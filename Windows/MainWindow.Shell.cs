@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         Martial,
         EurekaStory,
         Logos,
+        Sprites,
         BozjaStory,
         Progress,
         Settings,
@@ -198,6 +199,7 @@ public sealed partial class MainWindow
                 new(Page.EurekaStory, "Story & Unlocks", FontAwesomeIcon.Scroll, $"{QuestChains.DoneCount(QuestChains.Eureka)}/{QuestChains.Eureka.Count}"),
                 new(Page.EurekaLog, "Challenge Log", FontAwesomeIcon.ClipboardList, log.Count > 0 ? $"{this.ChallengesDone(log)}/{log.Count}" : null),
                 new(Page.Logos, "Logos Actions", FontAwesomeIcon.Flask, this.plugin.Config.LogosWanted.Count > 0 ? this.plugin.Config.LogosWanted.Count.ToString() : null),
+                new(Page.Sprites, "Monster Map", FontAwesomeIcon.Map),
             }));
         }
 
@@ -346,7 +348,10 @@ public sealed partial class MainWindow
                 MercuryTheme.PageHeader(
                     op switch { FieldOp.Eureka => "Notorious Monsters", FieldOp.Bozja => "Skirmishes", _ => "FATEs" },
                     op == FieldOp.Eureka ? "Notorious monsters respawn about 2 hours after they're defeated" : FieldZones.DisplayName(zone));
-                this.DrawFates();
+                if (op == FieldOp.Eureka)
+                    this.DrawNmTracker(zone);
+                else
+                    this.DrawFates();
                 break;
 
             case Page.Pots:
@@ -417,6 +422,10 @@ public sealed partial class MainWindow
 
             case Page.Logos:
                 this.DrawLogosPage();
+                break;
+
+            case Page.Sprites:
+                this.DrawSpriteMapPage();
                 break;
 
             case Page.BozjaStory:
