@@ -25,6 +25,7 @@ public sealed class Plugin : IDalamudPlugin
     public CeTracker CeTracker { get; } = new();
     public FateTracker FateTracker { get; } = new();
     public BunnyCofferLocator BunnyCoffers { get; } = new();
+    public LogosAutomation Logos { get; } = new();
     public ScanAlerter ScanAlerter { get; } = new();
     public FieldProgress Progress { get; }
     public EurekaNameplates Nameplates { get; }
@@ -100,6 +101,7 @@ public sealed class Plugin : IDalamudPlugin
         this.ChallengeScraper.Update(this.RecordService.GetChallengeResetUnix());
         this.Progress.Update();
         this.Nameplates.Update();
+        this.Logos.Update();
     }
 
     // Raised the instant a FATE or CE goes up. The watch-list (AlertFates) is shared

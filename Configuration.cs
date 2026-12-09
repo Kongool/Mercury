@@ -37,6 +37,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>In Eureka, tag enemy nameplates +6 Elemental Levels above you as peak EXP and +7/+8 as reduced.</summary>
     public bool EurekaNameplateTags { get; set; } = true;
 
+    /// <summary>Logos actions to plan and craft, in order; an action listed twice is crafted twice.</summary>
+    public List<string> LogosWanted { get; set; } = new();
+
+    /// <summary>Craft the Logos list two at a time as dual actions (umbral + astral array).</summary>
+    public bool LogosPairs { get; set; } = false;
+
     /// <summary>Last-seen field-op levels per character, keyed by content id.</summary>
     public Dictionary<ulong, CharacterProgress> Progress { get; set; } = new();
 

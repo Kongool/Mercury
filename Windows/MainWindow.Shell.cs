@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         PhantomBlu,
         Martial,
         EurekaStory,
+        Logos,
         BozjaStory,
         Progress,
         Settings,
@@ -196,6 +197,7 @@ public sealed partial class MainWindow
             {
                 new(Page.EurekaStory, "Story & Unlocks", FontAwesomeIcon.Scroll, $"{QuestChains.DoneCount(QuestChains.Eureka)}/{QuestChains.Eureka.Count}"),
                 new(Page.EurekaLog, "Challenge Log", FontAwesomeIcon.ClipboardList, log.Count > 0 ? $"{this.ChallengesDone(log)}/{log.Count}" : null),
+                new(Page.Logos, "Logos Actions", FontAwesomeIcon.Flask, this.plugin.Config.LogosWanted.Count > 0 ? this.plugin.Config.LogosWanted.Count.ToString() : null),
             }));
         }
 
@@ -411,6 +413,10 @@ public sealed partial class MainWindow
                 this.DrawChainPage("Eureka story & unlocks", QuestChains.Eureka, this.plugin.Progress.Current.ElementalLevel, "Elemental Lv",
                     "The four zone-unlock quests, then Krile's story steps inside each zone.", scroll: false);
                 this.DrawEurekaStorySteps(zone);
+                break;
+
+            case Page.Logos:
+                this.DrawLogosPage();
                 break;
 
             case Page.BozjaStory:
