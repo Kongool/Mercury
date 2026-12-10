@@ -46,28 +46,25 @@ public sealed partial class MainWindow
     {
         var tracker = this.plugin.FateTracker;
         var now = DateTimeOffset.UtcNow;
-        var unix = now.ToUnixTimeSeconds();
         var watched = tracker.SecondsTracking;
-
-        // live FATEs by id: progress and seconds left
-        var live = new Dictionary<ushort, (byte Progress, long Left)>();
-        var manager = FateManager.Instance();
-        if (manager != null)
-        {
-            ref var fates = ref manager->Fates;
-            for (var i = 0; i < fates.Count; i++)
-            {
-                var f = fates[i].Value;
-                if (f != null && f->State is FateState.Running or FateState.Preparing)
-                    live[f->FateId] = (f->Progress, f->State == FateState.Running ? (long)f->StartTimeEpoch + f->Duration - unix : -1);
-            }
-        }
-
+        var live = LiveFates(now);
         var forecast = this.EurekaForecast(zone, now);
         var (night, nightFlips) = EurekaNms.NightAt(now);
         var nms = EurekaNms.For(zone);
 
         this.DrawFateAlertToggles();
+
+        // the three NM drops of this zone's magicite, until you have all seven
+        var needMagicite = MagiciteOwned() < 7;
+        var drops = nms.Select(n => EurekaNms.MagiciteDrop(n.FateId)).Where(d => d is not null).Select(d => d!.Value).ToList();
+        if (needMagicite && drops.Count > 0)
+        {
+            MercuryTheme.TextWrapped(
+                $"Magicite {MagiciteOwned()} of 7. This zone's magicite is traded at the Expedition Engineer for: "
+                + string.Join(", ", drops.Select(d => $"{d.Name} ({(LogosAutomation.Owned(d.ItemId) > 0 ? "have" : "need")})")) + ".",
+                MercuryTheme.Amber);
+        }
+
         MercuryTheme.TextWrapped(
             $"Watching this instance for {FormatClock(watched)}. Mercury only sees a monster while you are here, so one that was killed before you arrived shows as unknown until it spawns, or until you have watched for two hours. Click a monster to flag where it appears, or its spawn monster to flag where those roam. Right-click a monster to be alerted when it is up.",
             MercuryTheme.TextDim);
@@ -85,11 +82,8 @@ public sealed partial class MainWindow
 
         foreach (var nm in nms)
         {
-            if (!this.nmSheetNames.TryGetValue(nm.FateId, out var sheetName))
-                this.nmSheetNames[nm.FateId] = sheetName = Service.DataManager.GetExcelSheet<FateSheet>().GetRow(nm.FateId).Name.ExtractText();
-            var fateName = tracker.NameOf(nm.FateId) ?? sheetName;
-            var isUp = live.TryGetValue(nm.FateId, out var up);
-            var since = tracker.SecondsSinceLastActive(fateName);
+            var fateName = this.NmFateName(nm);
+            var isUp = live.ContainsKey(nm.FateId);
 
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
@@ -142,7 +136,6 @@ public sealed partial class MainWindow
 
             // conditions, with when they next hold
             ImGui.TableNextColumn();
-            var ready = true;
             if (nm.Weather is { } weather)
             {
                 var first = -1;
@@ -159,7 +152,6 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    ready = false;
                     MercuryTheme.Text(
                         first < 0 ? $"{weather}: none in the next day" : $"{weather} in {FormatClock((long)(forecast[first].Start - now).TotalSeconds)}",
                         MercuryTheme.Amber);
@@ -168,7 +160,6 @@ public sealed partial class MainWindow
 
             if (nm.Night)
             {
-                ready &= night;
                 MercuryTheme.Text(
                     night ? $"Night now, {FormatClock(nightFlips)} left" : $"Night in {FormatClock(nightFlips)}",
                     night ? MercuryTheme.Green : MercuryTheme.Amber);
@@ -178,34 +169,102 @@ public sealed partial class MainWindow
                 MercuryTheme.Text("-", MercuryTheme.TextDim);
 
             ImGui.TableNextColumn();
-            if (isUp)
+            var (state, status) = this.NmStatus(zone, nm, live, now);
+            MercuryTheme.Text(status, NmColour(state));
+            if (needMagicite && EurekaNms.MagiciteDrop(nm.FateId) is { } drop)
             {
-                var text = up.Left < 0 ? "UP, starting" : $"UP {up.Progress}%, {FormatClock(up.Left)} left";
-                if (Service.ObjectTable.LocalPlayer is { } me && FieldZones.Current == zone)
-                    text += $", {Vector2.Distance(new Vector2(me.Position.X, me.Position.Z), nm.Position):0} yalms away";
-                MercuryTheme.Text(text, MercuryTheme.Green);
-            }
-            else if (nm.RespawnSeconds == 0)
-            {
-                MercuryTheme.Text(since is { } s ? $"Last up {FormatClock(s)} ago (own timer)" : "Not seen yet (own timer)", MercuryTheme.TextDim);
-            }
-            else if (since is { } s && s < nm.RespawnSeconds)
-            {
-                var left = nm.RespawnSeconds - s;
-                MercuryTheme.Text($"Cooldown {FormatClock(left)}, open at {now.AddSeconds(left).ToLocalTime():HH:mm}", MercuryTheme.Amber);
-            }
-            else if (since is not null || watched >= nm.RespawnSeconds)
-            {
-                MercuryTheme.Text(ready ? "Can spawn now" : "Off cooldown, waiting on conditions", ready ? MercuryTheme.Green : MercuryTheme.TextDim);
-            }
-            else
-            {
-                MercuryTheme.Text($"Unknown, open within {FormatClock(nm.RespawnSeconds - watched)}", MercuryTheme.TextDim);
+                var have = LogosAutomation.Owned(drop.ItemId) > 0;
+                MercuryTheme.Text(have ? $"Drops {drop.Name}: you have it" : $"Can drop {drop.Name}, needed for magicite", have ? MercuryTheme.TextDim : MercuryTheme.Amber);
             }
         }
 
         ImGui.EndTable();
     }
+
+    private enum NmState
+    {
+        Up,
+        Ready,
+        Waiting,
+        Cooldown,
+        Unknown,
+    }
+
+    private static Vector4 NmColour(NmState state) => state switch
+    {
+        NmState.Up or NmState.Ready => MercuryTheme.Green,
+        NmState.Cooldown => MercuryTheme.Amber,
+        _ => MercuryTheme.TextDim,
+    };
+
+    // The FATE's name as the tracker saw it this session, else as the game's Fate sheet has it.
+    private string NmFateName(NotoriousMonster nm)
+    {
+        if (!this.nmSheetNames.TryGetValue(nm.FateId, out var sheetName))
+            this.nmSheetNames[nm.FateId] = sheetName = Service.DataManager.GetExcelSheet<FateSheet>().GetRow(nm.FateId).Name.ExtractText();
+        return this.plugin.FateTracker.NameOf(nm.FateId) ?? sheetName;
+    }
+
+    // Live FATEs by id: progress, and seconds left (-1 while one is still starting).
+    private static unsafe Dictionary<ushort, (byte Progress, long Left)> LiveFates(DateTimeOffset now)
+    {
+        var live = new Dictionary<ushort, (byte Progress, long Left)>();
+        var manager = FateManager.Instance();
+        if (manager == null)
+            return live;
+
+        var unix = now.ToUnixTimeSeconds();
+        ref var fates = ref manager->Fates;
+        for (var i = 0; i < fates.Count; i++)
+        {
+            var f = fates[i].Value;
+            if (f != null && f->State is FateState.Running or FateState.Preparing)
+                live[f->FateId] = (f->Progress, f->State == FateState.Running ? (long)f->StartTimeEpoch + f->Duration - unix : -1);
+        }
+
+        return live;
+    }
+
+    // What Mercury knows about an NM right now. Timers only exist for the zone you are in.
+    private (NmState State, string Text) NmStatus(FieldZone zone, NotoriousMonster nm, Dictionary<ushort, (byte Progress, long Left)> live, DateTimeOffset now)
+    {
+        if (FieldZones.Current != zone)
+            return (NmState.Unknown, "Tracked only while you are in this zone");
+
+        var tracker = this.plugin.FateTracker;
+        var watched = tracker.SecondsTracking;
+        var since = tracker.SecondsSinceLastActive(this.NmFateName(nm));
+
+        if (live.TryGetValue(nm.FateId, out var up))
+        {
+            var text = up.Left < 0 ? "UP, starting" : $"UP {up.Progress}%, {FormatClock(up.Left)} left";
+            if (Service.ObjectTable.LocalPlayer is { } me)
+                text += $", {Vector2.Distance(new Vector2(me.Position.X, me.Position.Z), nm.Position):0} yalms away";
+            return (NmState.Up, text);
+        }
+
+        if (nm.RespawnSeconds == 0)
+            return (NmState.Unknown, since is { } last ? $"Last up {FormatClock(last)} ago (own timer)" : "Not seen yet (own timer)");
+
+        if (since is { } s && s < nm.RespawnSeconds)
+        {
+            var left = nm.RespawnSeconds - s;
+            return (NmState.Cooldown, $"Cooldown {FormatClock(left)}, open at {now.AddSeconds(left).ToLocalTime():HH:mm}");
+        }
+
+        if (since is not null || watched >= nm.RespawnSeconds)
+        {
+            var weatherOk = nm.Weather is not { } w || (this.EurekaForecast(zone, now) is { Count: > 0 } f && f[0].Name == w);
+            var ready = weatherOk && (!nm.Night || EurekaNms.NightAt(now).Night);
+            return ready ? (NmState.Ready, "Can spawn now") : (NmState.Waiting, "Off cooldown, waiting on conditions");
+        }
+
+        return (NmState.Unknown, $"Unknown, open within {FormatClock(nm.RespawnSeconds - watched)}");
+    }
+
+    // Magicite you own: the wheel's count, or what is placed on it if that is higher.
+    private static int MagiciteOwned()
+        => FieldProgress.Eureka() is { } e ? Math.Max(e.Magicite, e.Fire + e.Ice + e.Wind + e.Earth + e.Lightning + e.Water) : 0;
 
     // World position of the spot nearest you (or nearest the NM, when you aren't in the zone) where the
     // NM's spawn monster roams, from the community map data; null when the map doesn't list it.

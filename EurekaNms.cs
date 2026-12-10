@@ -107,6 +107,21 @@ public static class EurekaNms
         new(1424, "Ovni", 60, "", 0, null, false, 0, new Vector2(266.106f, -97.0941f)),
         new(1422, "Tristitia", 60, "", 0, null, false, 0, new Vector2(-125.776f, -111.181f)),
     };
+    // The rare NM drops traded to the Expedition Engineer for the sixth (Pyros) and seventh (Hydatos) magicite.
+    private static readonly Dictionary<ushort, (uint ItemId, string Name)> MagiciteDrops = new()
+    {
+        [1398] = (24285, "Lamebrix's Dice"),
+        [1402] = (24286, "Ying-Yang's Tissue"),
+        [1403] = (24287, "Skoll's Claw"),
+        [1414] = (24817, "Molech's Horn"),
+        [1418] = (24818, "Goldemar's Horn"),
+        [1421] = (24819, "Ceto's Claw"),
+    };
+
+    /// <summary>The magicite trade item this NM can drop, or null for the NMs that have none.</summary>
+    public static (uint ItemId, string Name)? MagiciteDrop(ushort fateId)
+        => MagiciteDrops.TryGetValue(fateId, out var d) ? d : null;
+
     public static IReadOnlyList<NotoriousMonster> For(FieldZone zone) => zone switch
     {
         FieldZone.Anemos => Anemos,

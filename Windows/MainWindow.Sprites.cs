@@ -84,6 +84,14 @@ public sealed partial class MainWindow
 
         var shownSprite = this.spriteShown ?? sprite;
 
+        var showNms = this.plugin.Config.EurekaMapNms;
+        if (ImGui.Checkbox("Show NMs", ref showNms))
+        {
+            this.plugin.Config.EurekaMapNms = showNms;
+            this.plugin.Config.Save();
+        }
+
+        ImGui.SameLine();
         var showMonsters = this.plugin.Config.EurekaMapMonsters;
         if (ImGui.Checkbox("Show monsters", ref showMonsters))
         {
@@ -102,6 +110,8 @@ public sealed partial class MainWindow
             }
         }
 
+        var row = Service.DataManager.GetExcelSheet<MapSheet>().GetRow(EurekaStory.MapId(zone));
+
         // the level that gives the most EXP: six above yours (your level is capped by the zone you view)
         var myLevel = Math.Min(this.plugin.Progress.Current.ElementalLevel, FieldZones.EurekaRange(zone).Cap);
         var peakLevel = myLevel > 0 ? myLevel + 6 : 0;
@@ -116,6 +126,53 @@ public sealed partial class MainWindow
                 MercuryTheme.TextPrimary);
         }
 
+        // where to farm now: the nearest group at the best level on offer, skipping night-only monsters by day.
+        // Six above you is peak EXP; five and seven are equal second best; eight and up is too slow to kill.
+        MonsterSpot? farmPick = null;
+        if (showMonsters && myLevel > 0)
+        {
+            var farmWorld = Vector3.Zero;
+            var farmDistance = -1f;
+            var me = Service.ObjectTable.LocalPlayer is { } lp && here == zone ? lp.Position : (Vector3?)null;
+            foreach (var gap in new[] { 6, 5, 7, 4 })
+            {
+                foreach (var m in EurekaMonsters.Spots(zone))
+                {
+                    if (m.Level != myLevel + gap || (m.Night && !isNight))
+                        continue;
+
+                    var w = new Vector3(((m.X - 1f) / 41f * 2048f) - 1024f - row.OffsetX, 0f, ((m.Y - 1f) / 41f * 2048f) - 1024f - row.OffsetY);
+                    var d = me is { } p ? Vector2.Distance(new Vector2(p.X, p.Z), new Vector2(w.X, w.Z)) : -1f;
+                    if (farmPick is null || d < farmDistance)
+                        (farmPick, farmWorld, farmDistance) = (m, w, d);
+                }
+
+                if (farmPick is not null)
+                    break;
+            }
+
+            if (farmPick is not null)
+            {
+                if (ImGui.SmallButton("Flag##farmPick"))
+                    FlagEureka(zone, farmWorld);
+                ImGui.SameLine();
+                var gap = farmPick.Level - myLevel;
+                MercuryTheme.TextWrapped(
+                    $"Farm now: {farmPick.Name}, Lv {farmPick.Level} {farmPick.Element}, at ({farmPick.X:0.0}, {farmPick.Y:0.0})"
+                    + (farmDistance >= 0f ? $", {farmDistance:0} yalms away" : string.Empty)
+                    + (gap == 6 ? ". Ringed in gold." : $". Nothing {(isNight ? string.Empty : "out by day ")}is six above you, so this is {gap} above. Ringed in gold."),
+                    MercuryTheme.Amber);
+            }
+
+            if (myLevel < FieldZones.EurekaRange(zone).Cap)
+            {
+                var next = EurekaMonsters.Spots(zone).Where(m => m.Level == myLevel + 7)
+                    .Select(m => $"{m.Name} ({m.Element}{(m.Night ? ", night" : string.Empty)})").Distinct().ToList();
+                if (next.Count > 0)
+                    MercuryTheme.TextWrapped($"At Elemental Lv {myLevel + 1}, move on to: {string.Join(", ", next)}.", MercuryTheme.TextDim);
+            }
+        }
+
         if (showMonsters && this.spriteNightOnly)
         {
             var nightMobs = EurekaMonsters.Spots(zone).Where(m => m.Night && m.Level >= myLevel).GroupBy(m => m.Name)
@@ -128,10 +185,9 @@ public sealed partial class MainWindow
         }
 
         MercuryTheme.TextWrapped(
-            "Round dots are sprite groups with their level; pick a sprite kind above to see where it spawns before its weather arrives. Squares are monsters, coloured by element; hollow ones only spawn at night. Hover for names, zoom in for levels, click to flag. Spots are from the community Eureka maps at ffxiv-eureka.com, good to a map unit or two. Mouse wheel zooms; middle or right drag pans.",
+            "Round dots are sprite groups with their level; pick a sprite kind above to see where it spawns before its weather arrives. Squares are monsters, coloured by element; hollow ones only spawn at night. Diamonds are notorious monsters: green can spawn (ringed and named when up), amber is on cooldown, grey is unknown. Hover for names, zoom in for levels, click to flag. Spots are from the community Eureka maps at ffxiv-eureka.com, good to a map unit or two. Mouse wheel zooms; middle or right drag pans.",
             MercuryTheme.TextDim);
 
-        var row = Service.DataManager.GetExcelSheet<MapSheet>().GetRow(EurekaStory.MapId(zone));
         var id = row.Id.ExtractText();
         var tex = Service.TextureProvider.GetFromGame($"ui/map/{id}/{id.Replace("/", string.Empty)}_m.tex").GetWrapOrDefault();
         if (tex is null)
@@ -206,6 +262,12 @@ public sealed partial class MainWindow
                     drawList.AddRectFilled(c - half, c + half, colour);
                 drawList.AddRect(c - half - Vector2.One, c + half + Vector2.One, outline);
 
+                if (ReferenceEquals(mob, farmPick))
+                {
+                    drawList.AddCircle(c, 14f, outline, 0, 4.5f);
+                    drawList.AddCircle(c, 14f, ImGui.GetColorU32(MercuryTheme.Amber), 0, 2.5f);
+                }
+
                 var peak = mob.Level == peakLevel;
                 if (peak)
                 {
@@ -261,6 +323,50 @@ public sealed partial class MainWindow
 
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
                     Flag(spot.X, spot.Y);
+            }
+        }
+
+        // notorious monsters: diamonds at their spawn points, coloured by what the tracker knows
+        if (showNms)
+        {
+            var live = LiveFates(now);
+            foreach (var nm in EurekaNms.For(zone))
+            {
+                var c = MapPoint((nm.Position.X + row.OffsetX + 1024f) / 2048f, (nm.Position.Y + row.OffsetY + 1024f) / 2048f);
+                var (state, status) = this.NmStatus(zone, nm, live, now);
+                var colour = ImGui.GetColorU32(state switch
+                {
+                    NmState.Up or NmState.Ready => MercuryTheme.Green,
+                    NmState.Cooldown => MercuryTheme.Amber,
+                    _ => new Vector4(0.72f, 0.72f, 0.76f, 1f),
+                });
+                var r = state == NmState.Up ? 9f : 6.5f;
+                Vector2 north = c - new Vector2(0f, r), east = c + new Vector2(r, 0f), south = c + new Vector2(0f, r), west = c - new Vector2(r, 0f);
+                drawList.AddQuadFilled(north, east, south, west, colour);
+                drawList.AddQuad(north, east, south, west, outline, 1.5f);
+
+                if (state == NmState.Up)
+                {
+                    drawList.AddCircle(c, r + 4f, white, 0, 2f);
+                    var np = new Vector2(c.X + r + 7f, c.Y - (ImGui.GetTextLineHeight() / 2f));
+                    drawList.AddText(np + new Vector2(1f, 1f), outline, nm.Name);
+                    drawList.AddText(np, white, nm.Name);
+                }
+
+                if (hovered && Vector2.Distance(io.MousePos, c) <= 9f)
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.TextUnformatted($"{nm.Name}  (notorious monster, Lv {nm.Level})");
+                    MercuryTheme.Text(status, NmColour(state));
+                    if (nm.SpawnMob.Length > 0)
+                        ImGui.TextDisabled($"Spawned by {nm.SpawnMob}, Lv {nm.SpawnMobLevel}");
+                    if (EurekaNms.MagiciteDrop(nm.FateId) is { } drop)
+                        ImGui.TextDisabled($"Can drop {drop.Name} (magicite)");
+                    ImGui.EndTooltip();
+
+                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                        FlagEureka(zone, new Vector3(nm.Position.X, 0f, nm.Position.Y));
+                }
             }
         }
 
