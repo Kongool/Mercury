@@ -448,6 +448,21 @@ public static class EurekaMonsters
         new("Samurai Corpse", 65, EurekaElement.Water, true, 30.9f, 21.5f),
         new("Void Wyvern", 65, EurekaElement.Lightning, false, 31.6f, 17.6f),
     };
+    // The monsters above that are ashkin (undead), which is what the weekly "Forbidden Bone, Forbidden Ash"
+    // entries count. From the Ashkin category of the FFXIV wiki at consolegameswiki.com, which has no page
+    // for the Zombie Brobinyak: that one is here on its name alone.
+    private static readonly HashSet<string> Ashkin = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Crystal Wolf", "Duskfall Bhoot", "Duskfall Mummy", "Duskfall Skeleton", "Fossil Dragon", "Four-eyes", "Ignis Fatuus",
+        "Shadow Wraith", "Skeleton Noble", "Traveling Gourmand", "Val Revenant", "Val Specter",
+        "Geshunpest", "Haunt", "Val Corpse", "Zombie Brobinyak",
+        "Pyros Bhoot", "Pyros Slime", "Pyros Wolf", "Pyros Wraith", "Soulless Agent", "Soulless Pathfinder", "Val Wraith",
+        "Hydatos Wraith", "Samurai Corpse", "Soulless Adventurer", "Soulless Researcher",
+    };
+
+    /// <summary>Whether this monster is ashkin, the family the weekly undead entries count.</summary>
+    public static bool IsUndead(MonsterSpot spot) => Ashkin.Contains(spot.Name);
+
     public static IReadOnlyList<MonsterSpot> Spots(FieldZone zone) => zone switch
     {
         FieldZone.Anemos => Anemos,

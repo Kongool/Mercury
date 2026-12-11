@@ -15,7 +15,8 @@ public sealed partial class MainWindow
     private float spriteZoom = 1f;
     private Vector2 spriteCenter = new(0.5f, 0.5f);
     private string? spriteShown;                       // sprite kind to draw; null = whatever the current weather brings
-    private bool spriteNightOnly;
+    private bool spriteUndeadOnly;
+    private bool spriteAll;                            // draw every sprite kind at once, whatever the weather
 
     private unsafe void DrawSpriteMapPage()
     {
@@ -62,6 +63,7 @@ public sealed partial class MainWindow
         // which sprites to draw: the current weather's, or any kind this zone has, with when it is next up
         var forecast = this.EurekaForecast(zone, now);
         var kinds = EurekaSprites.Spots(zone).Select(k => k.Sprite).Where(k => k != EurekaSprites.Any).Distinct().ToList();
+        var kindWhen = new System.Collections.Generic.Dictionary<string, string>();
         if (this.spriteShown is not null && !kinds.Contains(this.spriteShown))
             this.spriteShown = null;
         if (ImGui.RadioButton("Current weather", this.spriteShown is null))
@@ -74,6 +76,7 @@ public sealed partial class MainWindow
                     first = i;
 
             var when = first == 0 ? "up now" : first < 0 ? "not in the next day" : $"in {FormatClock((long)(forecast[first].Start - now).TotalSeconds)}";
+            kindWhen[kind] = when;
             var label = $"{kind} ({when})";
             ImGui.SameLine();
             if (ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize(label).X + (40f * ImGuiHelpers.GlobalScale))
@@ -99,15 +102,21 @@ public sealed partial class MainWindow
             this.plugin.Config.Save();
         }
 
-        if (showMonsters)
+        ImGui.SameLine();
+        ImGui.Checkbox("Undead only", ref this.spriteUndeadOnly);
+        ImGui.SameLine();
+        ImGui.Checkbox("All elementals", ref this.spriteAll);
+
+        var drawMonsters = showMonsters || this.spriteUndeadOnly;
+        if (drawMonsters)
         {
-            ImGui.SameLine();
-            ImGui.Checkbox("Night-only at my level or above", ref this.spriteNightOnly);
             foreach (var element in Enum.GetValues<EurekaElement>())
             {
-                ImGui.SameLine();
                 MercuryTheme.Text(element.ToString(), ElementColour(element));
+                ImGui.SameLine();
             }
+
+            ImGui.NewLine();
         }
 
         var row = Service.DataManager.GetExcelSheet<MapSheet>().GetRow(EurekaStory.MapId(zone));
@@ -173,19 +182,19 @@ public sealed partial class MainWindow
             }
         }
 
-        if (showMonsters && this.spriteNightOnly)
+        if (this.spriteUndeadOnly)
         {
-            var nightMobs = EurekaMonsters.Spots(zone).Where(m => m.Night && m.Level >= myLevel).GroupBy(m => m.Name)
-                .Select(g => $"{g.Key} (Lv {string.Join(", ", g.Select(m => m.Level).Distinct().OrderBy(l => l))})").ToList();
+            var undead = EurekaMonsters.Spots(zone).Where(m => EurekaMonsters.IsUndead(m) && m.Level >= myLevel).GroupBy(m => m.Name)
+                .Select(g => $"{g.Key} (Lv {string.Join(", ", g.Select(m => m.Level).Distinct().OrderBy(l => l))}{(g.First().Night ? ", night" : string.Empty)})").ToList();
             MercuryTheme.TextWrapped(
-                nightMobs.Count > 0
-                    ? $"Night-only at Elemental Lv {myLevel} or above: {string.Join("; ", nightMobs)}. The map can't tell which of these count as ashkin."
-                    : $"This map lists no night-only monsters at Elemental Lv {myLevel} or above.",
+                undead.Count > 0
+                    ? $"Undead that count for the weekly entry at Elemental Lv {myLevel}: {string.Join("; ", undead)}. Lower ones are faded."
+                    : $"This map lists no undead at Elemental Lv {myLevel} or above.",
                 MercuryTheme.TextPrimary);
         }
 
         MercuryTheme.TextWrapped(
-            "Round dots are sprite groups with their level; pick a sprite kind above to see where it spawns before its weather arrives. Squares are monsters, coloured by element; hollow ones only spawn at night. Diamonds are notorious monsters: green can spawn (ringed and named when up), amber is on cooldown, grey is unknown. Hover for names, zoom in for levels, click to flag. Spots are from the community Eureka maps at ffxiv-eureka.com, good to a map unit or two. Mouse wheel zooms; middle or right drag pans.",
+            "Round dots are sprite groups with their level; pick a sprite kind above to see where it spawns before its weather arrives, or tick All elementals to see every kind at once (hollow when its weather isn't up, faded when below your level). Squares are monsters, coloured by element; hollow ones only spawn at night. Undead only keeps the ashkin the weekly entry counts. Diamonds are notorious monsters: green can spawn (ringed and named when up), amber is on cooldown, grey is unknown. Hover for names, zoom in for levels, click to flag. Spots are from the community Eureka maps at ffxiv-eureka.com, good to a map unit or two. Mouse wheel zooms; middle or right drag pans.",
             MercuryTheme.TextDim);
 
         var id = row.Id.ExtractText();
@@ -244,17 +253,22 @@ public sealed partial class MainWindow
             }
         }
 
-        if (showMonsters)
+        if (drawMonsters)
         {
             MonsterSpot? nearest = null;
             foreach (var mob in EurekaMonsters.Spots(zone))
             {
-                if (this.spriteNightOnly && (!mob.Night || mob.Level < myLevel))
+                var undead = EurekaMonsters.IsUndead(mob);
+                if (this.spriteUndeadOnly && !undead)
                     continue;
 
                 // map coordinate -> texture fraction (every Eureka map has SizeFactor 100)
                 var c = MapPoint((mob.X - 1f) / 41f, (mob.Y - 1f) / 41f);
-                var colour = ImGui.GetColorU32(ElementColour(mob.Element));
+                // in undead-only view, ones below your level don't count for the weekly entry
+                var mobColour = ElementColour(mob.Element);
+                if (this.spriteUndeadOnly && mob.Level < myLevel)
+                    mobColour.W = 0.35f;
+                var colour = ImGui.GetColorU32(mobColour);
                 var half = new Vector2(4f, 4f);
                 if (mob.Night)
                     drawList.AddRect(c - half, c + half, colour, 0f, ImDrawFlags.None, 2f);
@@ -287,7 +301,7 @@ public sealed partial class MainWindow
                 if (hovered && Vector2.Distance(io.MousePos, c) <= 8f)
                 {
                     ImGui.BeginTooltip();
-                    MercuryTheme.Text($"{mob.Name}  Lv {mob.Level}  {mob.Element}{(mob.Night ? "  (night only)" : string.Empty)}", ElementColour(mob.Element));
+                    MercuryTheme.Text($"{mob.Name}  Lv {mob.Level}  {mob.Element}{(undead ? "  undead" : string.Empty)}{(mob.Night ? "  (night only)" : string.Empty)}", ElementColour(mob.Element));
                     ImGui.EndTooltip();
                     nearest ??= mob;
                 }
@@ -299,12 +313,23 @@ public sealed partial class MainWindow
 
         foreach (var spot in EurekaSprites.Spots(zone))
         {
-            if (shownSprite is null || (spot.Sprite != shownSprite && spot.Sprite != EurekaSprites.Any))
+            var anyKind = spot.Sprite == EurekaSprites.Any;
+            if (!this.spriteAll && (shownSprite is null || (spot.Sprite != shownSprite && !anyKind)))
                 continue;
+
+            // the kind to draw this spot as; the island that takes any sprite follows the weather
+            var kind = anyKind ? (this.spriteAll ? sprite : shownSprite) ?? "Any" : spot.Sprite;
+            var upNow = sprite is not null && (anyKind || spot.Sprite == sprite);
+            var kindColour = SpriteColour(kind);
+            if (myLevel > 0 && spot.Level < myLevel)
+                kindColour.W = 0.4f; // below your level: no weekly credit
 
             // map coordinate -> texture fraction (every Eureka map has SizeFactor 100)
             var c = MapPoint((spot.X - 1f) / 41f, (spot.Y - 1f) / 41f);
-            drawList.AddCircleFilled(c, 6f, ImGui.GetColorU32(SpriteColour(shownSprite)));
+            if (this.spriteAll && !upNow)
+                drawList.AddCircle(c, 5.5f, ImGui.GetColorU32(kindColour), 0, 2.5f); // hollow: its weather isn't up
+            else
+                drawList.AddCircleFilled(c, 6f, ImGui.GetColorU32(kindColour));
             drawList.AddCircle(c, 7f, outline, 0, 1.5f);
             if (spot.Level == peakLevel)
                 drawList.AddCircle(c, 11f, white, 0, 2f);
@@ -317,7 +342,9 @@ public sealed partial class MainWindow
             if (hovered && Vector2.Distance(io.MousePos, c) <= 8f)
             {
                 ImGui.BeginTooltip();
-                ImGui.TextUnformatted($"{shownSprite} Sprite, level {spot.Level}");
+                ImGui.TextUnformatted(anyKind ? $"Any sprite (follows the weather), level {spot.Level}" : $"{kind} Sprite, level {spot.Level}");
+                if (!anyKind && kindWhen.TryGetValue(kind, out var whenUp))
+                    ImGui.TextDisabled(whenUp);
                 ImGui.TextDisabled($"({spot.X:0.0}, {spot.Y:0.0})  -  click to set a map flag");
                 ImGui.EndTooltip();
 
