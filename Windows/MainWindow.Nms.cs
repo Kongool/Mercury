@@ -71,14 +71,14 @@ public sealed partial class MainWindow
 
         var link = this.plugin.TrackerLink;
         var readLinks = this.plugin.Config.EurekaTrackerLinks;
-        if (ImGui.Checkbox("Read a tracker link from shout or yell", ref readLinks))
+        if (ImGui.Checkbox("Read a tracker from shout or yell", ref readLinks))
         {
             this.plugin.Config.EurekaTrackerLinks = readLinks;
             this.plugin.Config.Save();
         }
 
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("When someone shouts or yells an ffxiv-eureka.com tracker link in this zone, Mercury connects to that\nsite and reads the tracker's kill times, once per stay in an instance. Whatever Mercury sees itself\nafter that takes over. The site is sent nothing but the id in the link.");
+            ImGui.SetTooltip("When someone shouts or yells an ffxiv-eureka.com tracker link in this zone, or just the tracker's id,\nMercury connects to that site and reads the tracker's kill times, once per stay in an instance. Whatever Mercury sees itself\nafter that takes over. The site is sent nothing but the id in the link.");
         if (link.Source is { } source)
         {
             ImGui.SameLine();
@@ -87,7 +87,7 @@ public sealed partial class MainWindow
         else if (readLinks)
         {
             ImGui.SameLine();
-            MercuryTheme.Text("No tracker link seen yet", MercuryTheme.TextDim);
+            MercuryTheme.Text("No tracker seen yet", MercuryTheme.TextDim);
         }
 
         if (!ImGui.BeginTable("##nmTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY))

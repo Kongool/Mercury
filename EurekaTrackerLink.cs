@@ -14,8 +14,8 @@ using Dalamud.Game.Text;
 namespace Mercury;
 
 /// <summary>
-/// Players share a notorious monster tracker from ffxiv-eureka.com by shouting its link. When one is shouted
-/// or yelled in the Eureka zone you are in, Mercury reads that tracker's kill times, so the NM tracker knows
+/// Players share a notorious monster tracker from ffxiv-eureka.com by shouting its link, or just its id when
+/// someone asks for the tracker. When one is shouted or yelled in the Eureka zone you are in, Mercury reads that tracker's kill times, so the NM tracker knows
 /// what was killed before you arrived. It does this once per stay in an instance: after one tracker has given
 /// kill times, later links are ignored until you leave. The site is sent nothing but the id from the link.
 /// </summary>
@@ -25,6 +25,9 @@ public sealed class EurekaTrackerLink : IDisposable
     private const int MaxMessageBytes = 1 << 20;
 
     private static readonly Regex Link = new(@"ffxiv-eureka\.com/([A-Za-z0-9_-]{4,16})(?![A-Za-z0-9_/-])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // An id given without the link: six letters and digits standing alone.
+    private static readonly Regex BareId = new(@"(?<![A-Za-z0-9_/.-])[A-Za-z0-9]{6}(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])", RegexOptions.Compiled);
 
     // the site's own pages, which are not tracker ids
     private static readonly HashSet<string> Pages = new(StringComparer.OrdinalIgnoreCase) { "changelog", "local-tracker", "trackers", "logograms" };
@@ -75,12 +78,8 @@ public sealed class EurekaTrackerLink : IDisposable
         if (EurekaNms.For(zone).Count == 0)
             return;
 
-        var match = Link.Match(message.Message.ToString());
-        if (!match.Success)
-            return;
-
-        var id = match.Groups[1].Value;
-        if (Pages.Contains(id) || !this.tried.Add(id))
+        var id = FindId(message.Message.ToString());
+        if (id is null || !this.tried.Add(id))
             return;
 
         this.busy = true;
@@ -126,6 +125,28 @@ public sealed class EurekaTrackerLink : IDisposable
         this.Source = id;
         Service.ChatGui.Print($"[Mercury] Read {this.kills.Count} kill time{(this.kills.Count == 1 ? string.Empty : "s")} from the tracker linked in chat (ffxiv-eureka.com/{id}).");
     }
+
+    // The tracker id in a chat message: the one in a link, else a bare id when it is the whole message or the
+    // message talks about a tracker. A bare id has to look like one, so that ordinary six-letter words are left alone.
+    private static string? FindId(string text)
+    {
+        var link = Link.Match(text);
+        if (link.Success)
+            return Pages.Contains(link.Groups[1].Value) ? null : link.Groups[1].Value;
+
+        var aboutTracker = text.Contains("tracker", StringComparison.OrdinalIgnoreCase);
+        foreach (Match bare in BareId.Matches(text))
+        {
+            if (LooksLikeId(bare.Value) && (aboutTracker || bare.Value.Length == text.Trim().Length))
+                return bare.Value;
+        }
+
+        return null;
+    }
+
+    // Ids are random letters and digits, like E4QN7m: a letter with a digit, or lower case with a capital inside.
+    private static bool LooksLikeId(string word)
+        => word.Any(char.IsLetter) && (word.Any(char.IsDigit) || (word.Any(char.IsLower) && word.Skip(1).Any(char.IsUpper)));
 
     // Joins the tracker's channel the way the site's own page does and returns the kill times it is handed
     // (the site's NM number -> unix milliseconds), or null when there is no such tracker.
