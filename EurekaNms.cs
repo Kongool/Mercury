@@ -122,6 +122,20 @@ public static class EurekaNms
     public static (uint ItemId, string Name)? MagiciteDrop(ushort fateId)
         => MagiciteDrops.TryGetValue(fateId, out var d) ? d : null;
 
+    // FATE ids in the order the tracker at ffxiv-eureka.com numbers its notorious monsters, from 1.
+    // Ovni and the Baldesion Arsenal support FATE have no number there.
+    private static readonly ushort[] TrackerOrder =
+    {
+        1332, 1348, 1333, 1328, 1344, 1347, 1345, 1334, 1335, 1336, 1339, 1346, 1343, 1337, 1342, 1341, 1331, 1340, 1338, 1329,
+        1351, 1369, 1353, 1354, 1355, 1366, 1357, 1356, 1352, 1360, 1358, 1361, 1362, 1359, 1363, 1365, 1364,
+        1388, 1389, 1390, 1391, 1392, 1393, 1394, 1395, 1396, 1397, 1398, 1399, 1400, 1401, 1402, 1403, 1404,
+        1412, 1413, 1414, 1415, 1416, 1417, 1418, 1419, 1420, 1421, 1423,
+    };
+
+    /// <summary>The FATE of the NM that the tracker at ffxiv-eureka.com gives this number, or null.</summary>
+    public static ushort? FateOfTrackerId(int number)
+        => number >= 1 && number <= TrackerOrder.Length ? TrackerOrder[number - 1] : null;
+
     public static IReadOnlyList<NotoriousMonster> For(FieldZone zone) => zone switch
     {
         FieldZone.Anemos => Anemos,

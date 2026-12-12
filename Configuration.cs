@@ -43,6 +43,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Show notorious monsters, coloured by tracker status, on the Eureka monster map.</summary>
     public bool EurekaMapNms { get; set; } = true;
 
+    /// <summary>In Eureka, read kill times from an ffxiv-eureka.com tracker link shouted or yelled in your zone.</summary>
+    public bool EurekaTrackerLinks { get; set; } = true;
+
     /// <summary>Logos actions to plan and craft, in order; an action listed twice is crafted twice.</summary>
     public List<string> LogosWanted { get; set; } = new();
 

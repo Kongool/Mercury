@@ -69,6 +69,27 @@ public sealed partial class MainWindow
             $"Watching this instance for {FormatClock(watched)}. Mercury only sees a monster while you are here, so one that was killed before you arrived shows as unknown until it spawns, or until you have watched for two hours. Click a monster to flag where it appears, or its spawn monster to flag where those roam. Right-click a monster to be alerted when it is up.",
             MercuryTheme.TextDim);
 
+        var link = this.plugin.TrackerLink;
+        var readLinks = this.plugin.Config.EurekaTrackerLinks;
+        if (ImGui.Checkbox("Read a tracker link from shout or yell", ref readLinks))
+        {
+            this.plugin.Config.EurekaTrackerLinks = readLinks;
+            this.plugin.Config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("When someone shouts or yells an ffxiv-eureka.com tracker link in this zone, Mercury connects to that\nsite and reads the tracker's kill times, once per stay in an instance. Whatever Mercury sees itself\nafter that takes over. The site is sent nothing but the id in the link.");
+        if (link.Source is { } source)
+        {
+            ImGui.SameLine();
+            MercuryTheme.Text($"Kill times read from ffxiv-eureka.com/{source}", MercuryTheme.Green);
+        }
+        else if (readLinks)
+        {
+            ImGui.SameLine();
+            MercuryTheme.Text("No tracker link seen yet", MercuryTheme.TextDim);
+        }
+
         if (!ImGui.BeginTable("##nmTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY))
             return;
 
@@ -131,7 +152,7 @@ public sealed partial class MainWindow
                 if (clicked && spot is { } s)
                     FlagEureka(zone, s);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(spot is null ? "This monster isn't on the community map." : "Click to flag the nearest place these roam.");
+                    ImGui.SetTooltip($"{nm.SpawnMob}, Lv {nm.SpawnMobLevel}\n{(spot is null ? "This monster isn't on the community map." : "Click to flag the nearest place these roam.")}");
             }
 
             // conditions, with when they next hold
@@ -148,11 +169,11 @@ public sealed partial class MainWindow
                     var last = 0;
                     while (last + 1 < forecast.Count && forecast[last + 1].Name == weather)
                         last++;
-                    MercuryTheme.Text($"{weather} now, {FormatClock((long)(forecast[last].End - now).TotalSeconds)} left", MercuryTheme.Green);
+                    MercuryTheme.TextWrapped($"{weather} now, {FormatClock((long)(forecast[last].End - now).TotalSeconds)} left", MercuryTheme.Green);
                 }
                 else
                 {
-                    MercuryTheme.Text(
+                    MercuryTheme.TextWrapped(
                         first < 0 ? $"{weather}: none in the next day" : $"{weather} in {FormatClock((long)(forecast[first].Start - now).TotalSeconds)}",
                         MercuryTheme.Amber);
                 }
@@ -160,7 +181,7 @@ public sealed partial class MainWindow
 
             if (nm.Night)
             {
-                MercuryTheme.Text(
+                MercuryTheme.TextWrapped(
                     night ? $"Night now, {FormatClock(nightFlips)} left" : $"Night in {FormatClock(nightFlips)}",
                     night ? MercuryTheme.Green : MercuryTheme.Amber);
             }
@@ -170,11 +191,11 @@ public sealed partial class MainWindow
 
             ImGui.TableNextColumn();
             var (state, status) = this.NmStatus(zone, nm, live, now);
-            MercuryTheme.Text(status, NmColour(state));
+            MercuryTheme.TextWrapped(status, NmColour(state));
             if (needMagicite && EurekaNms.MagiciteDrop(nm.FateId) is { } drop)
             {
                 var have = LogosAutomation.Owned(drop.ItemId) > 0;
-                MercuryTheme.Text(have ? $"Drops {drop.Name}: you have it" : $"Can drop {drop.Name}, needed for magicite", have ? MercuryTheme.TextDim : MercuryTheme.Amber);
+                MercuryTheme.TextWrapped(have ? $"Drops {drop.Name}: you have it" : $"Can drop {drop.Name}, needed for magicite", have ? MercuryTheme.TextDim : MercuryTheme.Amber);
             }
         }
 
@@ -235,6 +256,18 @@ public sealed partial class MainWindow
         var watched = tracker.SecondsTracking;
         var since = tracker.SecondsSinceLastActive(this.NmFateName(nm));
 
+        // a kill time read from a linked tracker counts when it is newer than anything seen here
+        var linked = false;
+        if (this.plugin.TrackerLink.KilledUnix(nm.FateId) is { } killed)
+        {
+            var ago = Math.Max(0, now.ToUnixTimeSeconds() - killed);
+            if (since is null || ago < since)
+            {
+                since = ago;
+                linked = true;
+            }
+        }
+
         if (live.TryGetValue(nm.FateId, out var up))
         {
             var text = up.Left < 0 ? "UP, starting" : $"UP {up.Progress}%, {FormatClock(up.Left)} left";
@@ -249,7 +282,7 @@ public sealed partial class MainWindow
         if (since is { } s && s < nm.RespawnSeconds)
         {
             var left = nm.RespawnSeconds - s;
-            return (NmState.Cooldown, $"Cooldown {FormatClock(left)}, open at {now.AddSeconds(left).ToLocalTime():HH:mm}");
+            return (NmState.Cooldown, $"Cooldown {FormatClock(left)}, open at {now.AddSeconds(left).ToLocalTime():HH:mm}{(linked ? " (linked tracker)" : string.Empty)}");
         }
 
         if (since is not null || watched >= nm.RespawnSeconds)
