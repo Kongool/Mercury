@@ -25,6 +25,12 @@ public static class EurekaNms
     private const long NightStart = 19 * 3600;
     private const long NightEnd = 6 * 3600;
 
+    // Ovni keeps its own clock: per the wiki it returns 30 minutes after it is killed and 20 minutes after
+    // its FATE runs out, and it holds off while a group is inside the Baldesion Arsenal.
+    public const ushort OvniFateId = 1424;
+    public const int OvniRespawnKilled = 1800;
+    public const int OvniRespawnMissed = 1200;
+
     private static readonly NotoriousMonster[] Anemos =
     {
         new(1332, "Sabotender Corrido", 1, "Flowering Sabotender", 6, null, false, 7200, new Vector2(-374.272f, 46.065f)),

@@ -34,6 +34,9 @@ public sealed class FateTracker
     private readonly Dictionary<string, byte> maxProgress = new();
     private readonly HashSet<string> participated = new();
 
+    // whether each FATE was beaten the last time it ended, for the ones whose respawn depends on it
+    private readonly Dictionary<string, bool> endedBeaten = new();
+
     // reused each frame to avoid per-update allocations
     private readonly HashSet<string> activeThisFrame = new();
     private readonly List<string> justEnded = new();
@@ -75,6 +78,13 @@ public sealed class FateTracker
     public long? SecondsSinceLastActive(string name)
         => this.lastActiveUnix.TryGetValue(name, out var t) ? Now - t : null;
 
+    /// <summary>
+    /// Whether this FATE was beaten (rather than running out) the last time it ended this session,
+    /// or null if it hasn't ended yet.
+    /// </summary>
+    public bool? LastEndedBeaten(string name)
+        => this.endedBeaten.TryGetValue(name, out var beaten) ? beaten : null;
+
     /// <summary>True if this FATE is up right now.</summary>
     public bool IsActive(string name) => this.currentlyActive.Contains(name);
 
@@ -89,6 +99,7 @@ public sealed class FateTracker
             this.locations.Clear();
             this.maxProgress.Clear();
             this.participated.Clear();
+            this.endedBeaten.Clear();
             this.namesById.Clear();
             this.enteredUnix = 0;
             return;
@@ -156,6 +167,7 @@ public sealed class FateTracker
         {
             this.currentlyActive.Remove(name);
             this.lastActiveUnix[name] = now;
+            this.endedBeaten[name] = this.maxProgress.TryGetValue(name, out var peak) && peak >= CompletionProgress;
 
             // a FATE you were in that peaked near 100% is a genuine completion
             if (this.participated.Contains(name) &&

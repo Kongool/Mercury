@@ -276,6 +276,23 @@ public sealed partial class MainWindow
             return (NmState.Up, text);
         }
 
+        if (nm.FateId == EurekaNms.OvniFateId)
+        {
+            const string arsenal = "a group is in the Baldesion Arsenal";
+            if (since is { } ended)
+            {
+                var killedIt = tracker.LastEndedBeaten(this.NmFateName(nm)) ?? false;
+                var left = (killedIt ? EurekaNms.OvniRespawnKilled : EurekaNms.OvniRespawnMissed) - ended;
+                return left > 0
+                    ? (NmState.Cooldown, $"Due in {FormatClock(left)}, at {now.AddSeconds(left).ToLocalTime():HH:mm} ({(killedIt ? "30 min after a kill" : "20 min after it ran out")}). Later if {arsenal}.")
+                    : (NmState.Ready, $"Due now. It waits while {arsenal}.");
+            }
+
+            return watched < EurekaNms.OvniRespawnKilled
+                ? (NmState.Unknown, $"Not seen yet, due within {FormatClock(EurekaNms.OvniRespawnKilled - watched)} unless {arsenal}")
+                : (NmState.Unknown, $"Not seen in 30 minutes. It waits while {arsenal}.");
+        }
+
         if (nm.RespawnSeconds == 0)
             return (NmState.Unknown, since is { } last ? $"Last up {FormatClock(last)} ago (own timer)" : "Not seen yet (own timer)");
 
