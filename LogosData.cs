@@ -10,6 +10,9 @@ namespace Mercury;
 /// </summary>
 public sealed record Logogram(uint ItemId, string Name, string[] Mnemes, string Pyros, string Hydatos);
 
+/// <summary>Two Logos actions worth crafting together as one dual action, who they suit and why.</summary>
+public sealed record LogosPair(string For, string First, string Second, string Why);
+
 /// <summary>
 /// Logogram contents and Logos action recipes (each recipe is the mnemes to place on one array of the
 /// Logos Manipulator), and where each logogram drops. From the Eurekan Academy Wiki (eurekan-academy.fandom.com), shared under CC-BY-SA.
@@ -105,6 +108,25 @@ public static class LogosData
         ["Wisdom of the Skirmisher"] = new[] { new[] { "Wisdom of the Skirmisher" }, new[] { "Wisdom of the Martialist", "Feint L" }, new[] { "Wisdom of the Martialist", "Wisdom of the Martialist", "Wisdom of the Martialist" } },
         ["Wisdom of the Templar"] = new[] { new[] { "Wisdom of the Skirmisher", "Cure L II" }, new[] { "Wisdom of the Skirmisher", "Stoneskin L" }, new[] { "Wisdom of the Platebearer", "Cure L", "Stoneskin L" } },
         ["Wisdom of the Watcher"] = new[] { new[] { "Stealth L", "Stealth L" } },
+    };
+
+    /// <summary>
+    /// Suggested dual actions. Each has at most one Wisdom, since a second Wisdom replaces the first, next to an
+    /// action the same job can use. Worked out from the effects on the Console Games Wiki's Logos Actions page
+    /// and the Baldesion Arsenal primer (fexlazhed.github.io/BA-primer); not an official list.
+    /// </summary>
+    public static readonly IReadOnlyList<LogosPair> Pairs = new LogosPair[]
+    {
+        new("Melee DPS", "Wisdom of the Skirmisher", "Double Edge L", "20% more damage, and a physical damage burst that builds while it runs."),
+        new("Physical ranged DPS", "Wisdom of the Skirmisher", "Eagle Eye Shot L", "20% more damage, and a finisher that grows as the target's HP drops."),
+        new("Caster DPS", "Wisdom of the Skirmisher", "Magic Burst L", "20% more damage, and double spell damage for 20 seconds."),
+        new("Any DPS or healer, solo", "Wisdom of the Platebearer", "Bloodbath L", "80% less damage taken and 50% more HP, with healing from the damage you deal."),
+        new("Tank, farming", "Wisdom of the Martialist", "Double Edge L", "40% more damage, and a physical damage burst that builds while it runs."),
+        new("Tank, tanking", "Wisdom of the Guardian", "Bloodbath L", "45% less damage taken, with healing from the damage you deal."),
+        new("Healer, solo", "Wisdom of the Aetherweaver", "Magic Burst L", "60% more magic damage, and double spell damage for 20 seconds."),
+        new("Healer, undead", "Wisdom of the Aetherweaver", "Banish L III", "60% more magic damage, and an area attack that makes undead take 25% more from it."),
+        new("Healer, group", "Wisdom of the Ordained", "Sacrifice L", "25% stronger healing and 50% more MP, and a full heal that also works on the fallen."),
+        new("Baldesion Arsenal, first runs", "Spirit of the Remembered", "Wisdom of the Skirmisher", "A 70% chance to revive yourself for three hours, and 20% more damage."),
     };
 
     private static readonly Dictionary<string, Logogram> SourceByMneme = Logograms

@@ -31,9 +31,34 @@ public sealed partial class MainWindow
             }
         }
 
+        // a suggested pair goes in as two neighbours, ahead of an action left over without a partner
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(280f * scale);
+        using (var combo = ImRaii.Combo("##logosAddPair", "Add a dual action pair..."))
+        {
+            if (combo)
+            {
+                foreach (var pair in LogosData.Pairs)
+                {
+                    if (ImGui.Selectable($"{pair.For}: {pair.First} + {pair.Second}"))
+                    {
+                        wanted.InsertRange(wanted.Count - (wanted.Count % 2), new[] { pair.First, pair.Second });
+                        cfg.LogosPairs = true;
+                        cfg.Save();
+                    }
+
+                    if (ImGui.IsItemHovered())
+                    {
+                        var mnemes = (LogosData.RecipesByCost(pair.First).FirstOrDefault()?.Length ?? 0) + (LogosData.RecipesByCost(pair.Second).FirstOrDefault()?.Length ?? 0);
+                        ImGui.SetTooltip(pair.Why + (mnemes > 3 ? $"\nTakes {mnemes} mnemes, and the wiki says a synthesis of more than 3 can fail and lose them." : string.Empty));
+                    }
+                }
+            }
+        }
+
         if (wanted.Count == 0)
         {
-            MercuryTheme.TextWrapped("Add the Logos actions you want to craft. Add one twice to craft it twice.", MercuryTheme.TextDim);
+            MercuryTheme.TextWrapped("Add the Logos actions you want to craft. Add one twice to craft it twice. Picking a dual action pair adds both and ticks crafting in pairs.", MercuryTheme.TextDim);
         }
         else if (ImGui.BeginTable("##logosWanted", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
         {
