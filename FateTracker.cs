@@ -78,6 +78,10 @@ public sealed class FateTracker
     public long? SecondsSinceLastActive(string name)
         => this.lastActiveUnix.TryGetValue(name, out var t) ? Now - t : null;
 
+    /// <summary>When this FATE was last active this session (unix seconds), or null if not seen yet.</summary>
+    public long? LastActiveUnix(string name)
+        => this.lastActiveUnix.TryGetValue(name, out var t) ? t : null;
+
     /// <summary>
     /// Whether this FATE was beaten (rather than running out) the last time it ended this session,
     /// or null if it hasn't ended yet.

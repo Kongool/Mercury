@@ -5,6 +5,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.Game.Fate;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FateSheet = Lumina.Excel.Sheets.Fate;
@@ -88,6 +89,41 @@ public sealed partial class MainWindow
         {
             ImGui.SameLine();
             MercuryTheme.Text("No tracker seen yet", MercuryTheme.TextDim);
+        }
+
+        // your own tracker on the site, made from what Mercury knows, for sharing
+        var export = this.plugin.TrackerExport;
+        if (export.Id is { } own)
+        {
+            var url = $"https://ffxiv-eureka.com/{own}";
+            if (export.CopyLink)
+            {
+                export.CopyLink = false;
+                ImGui.SetClipboardText(url);
+            }
+
+            if (ImGui.Button("Copy tracker link"))
+                ImGui.SetClipboardText(url);
+            ImGui.SameLine();
+            MercuryTheme.Text(
+                export.Failed ? $"ffxiv-eureka.com/{own}: the last update didn't reach the site, trying again" : $"ffxiv-eureka.com/{own}, kept up to date while you are here",
+                export.Failed ? MercuryTheme.Amber : MercuryTheme.Green);
+        }
+        else if (FieldZones.Current == zone)
+        {
+            using (ImRaii.Disabled(export.Busy))
+            {
+                if (ImGui.Button("Make a tracker link"))
+                    export.Create();
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Makes a new tracker at ffxiv-eureka.com with the kill times Mercury knows and copies its link, for you to paste\ninto chat. Mercury then adds each monster it sees end, until you leave the instance. The site is sent the zone and\nthe kill times, nothing about you.");
+            if (export.Busy || export.Failed)
+            {
+                ImGui.SameLine();
+                MercuryTheme.Text(export.Busy ? "Making the tracker..." : "Couldn't reach ffxiv-eureka.com", export.Busy ? MercuryTheme.TextDim : MercuryTheme.Amber);
+            }
         }
 
         if (!ImGui.BeginTable("##nmTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY))

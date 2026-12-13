@@ -142,6 +142,10 @@ public static class EurekaNms
     public static ushort? FateOfTrackerId(int number)
         => number >= 1 && number <= TrackerOrder.Length ? TrackerOrder[number - 1] : null;
 
+    /// <summary>The number the tracker at ffxiv-eureka.com gives the NM of this FATE, or null when it has none.</summary>
+    public static int? TrackerIdOf(ushort fateId)
+        => Array.IndexOf(TrackerOrder, fateId) is >= 0 and var index ? index + 1 : null;
+
     public static IReadOnlyList<NotoriousMonster> For(FieldZone zone) => zone switch
     {
         FieldZone.Anemos => Anemos,

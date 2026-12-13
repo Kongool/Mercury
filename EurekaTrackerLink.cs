@@ -47,6 +47,9 @@ public sealed class EurekaTrackerLink : IDisposable
     /// <summary>When the loaded tracker says this NM was last killed (unix seconds), or null.</summary>
     public long? KilledUnix(ushort fateId) => this.kills.TryGetValue(fateId, out var t) ? t : null;
 
+    /// <summary>Leaves this tracker unread for the rest of the stay.</summary>
+    public void Ignore(string id) => this.tried.Add(id);
+
     public void Update(bool readLinks)
     {
         this.enabled = readLinks;
